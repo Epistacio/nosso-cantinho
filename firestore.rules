@@ -1,0 +1,120 @@
+rules_version = '2';
+
+// Só quem está no barco lê e escreve nele. Cada barco tem no máximo duas pessoas.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function entrou() { return request.auth != null; }
+    function barco(cid) { return get(/databases/$(database)/documents/cantinhos/$(cid)).data; }
+    function dentro(cid) { return entrou() && request.auth.uid in barco(cid).membros; }
+    // "a" criou o barco; "b" entrou pelo convite.
+    function lado(cid) { return barco(cid).membros[0] == request.auth.uid ? 'a' : 'b'; }
+    function novo() { return request.resource.data; }
+    function antes() { return resource.data; }
+    function soMuda(campos) { return novo().diff(antes()).affectedKeys().hasOnly(campos); }
+
+    match /usuarios/{uid} {
+      allow read, write: if entrou() && request.auth.uid == uid;
+      match /rascunhos/{id} {
+        allow read, write: if entrou() && request.auth.uid == uid;
+      }
+    }
+
+    // Quem tem o código vê só o primeiro nome e o desenho de quem convidou. Ninguém consegue listar convites.
+    match /convites/{codigo} {
+      allow get: if true;
+      allow create: if dentro(novo().cantinho) && codigo.size() >= 12;
+      allow delete: if dentro(antes().cantinho);
+    }
+
+    match /cantinhos/{cid} {
+      function entrando() {
+        return antes().membros.size() == 1
+          && !(request.auth.uid in antes().membros)
+          && novo().membros == antes().membros.concat([request.auth.uid])
+          && novo().chave == antes().convite
+          && soMuda(['membros', 'pessoas', 'chave'])
+          && novo().pessoas.diff(antes().pessoas).affectedKeys().hasOnly(['b']);
+      }
+      function arrumando() {
+        return request.auth.uid in antes().membros
+          && novo().membros == antes().membros
+          && novo().pessoas.diff(antes().pessoas).affectedKeys().hasOnly([antes().membros[0] == request.auth.uid ? 'a' : 'b'])
+          // O nome do barco, que fica pintado na vela: qualquer um dos dois muda, com até 20 letras.
+          && (!('nome' in novo()) || novo().nome == null || (novo().nome is string && novo().nome.size() <= 20));
+      }
+      allow get: if entrou() && request.auth.uid in antes().membros;
+      allow create: if entrou() && novo().membros == [request.auth.uid] && novo().convite.size() >= 12;
+      allow update: if entrou() && (entrando() || arrumando());
+
+      // Coisas dos dois: qualquer um mexe.
+      match /{colecao}/{id} {
+        allow read: if colecao in ['datas', 'planos', 'memorias', 'fotos', 'miniaturas', 'falas', 'respostas', 'habitos', 'remadas', 'semanas', 'cartas', 'climas', 'gestos', 'presenca', 'estrelas'] && dentro(cid);
+        allow write: if colecao in ['datas', 'planos', 'fotos', 'miniaturas', 'falas', 'habitos', 'semanas'] && dentro(cid);
+      }
+      // Coisas de cada um: só a própria pessoa escreve a sua.
+      match /climas/{quem} { allow write: if dentro(cid) && quem == lado(cid); }
+      match /gestos/{quem} { allow write: if dentro(cid) && quem == lado(cid); }
+      match /presenca/{quem} { allow write: if dentro(cid) && quem == lado(cid); }
+      // Estrela cadente ("pensei em você"): cada um manda a sua, e depois ninguém mexe.
+      match /estrelas/{id} { allow create: if dentro(cid) && novo().de == lado(cid) && novo().keys().hasOnly(['de', 'em']) && novo().em is number; }
+      match /remadas/{id} { allow write: if dentro(cid) && id.split('~')[1] == lado(cid); }
+
+      // Perguntas do dia. A do app fica em respostas/{dia}; a que alguém escreveu, em respostas/{dia}~{lado}.
+      match /respostas/{id} {
+        function marca() { return get(/databases/$(database)/documents/cantinhos/$(cid)/respostas/$(id)).data; }
+        function marcaDepois() { return getAfter(/databases/$(database)/documents/cantinhos/$(cid)/respostas/$(id)).data; }
+        function escrita() { return id.split('~').size() == 2; }
+        function escrevi() { return escrita() && id.split('~')[1] == lado(cid); }
+        allow create: if dentro(cid) && (!escrita() || escrevi());
+        allow update: if dentro(cid) && (!escrita() || escrevi() || soMuda(['quem', 'q', 'dia']));
+        allow delete: if dentro(cid) && escrevi() && request.time.toMillis() < antes().abreMs;
+        // Quem vai responder só lê a pergunta quando o dia chega, e depois disso ninguém troca o texto.
+        match /textos/pergunta {
+          allow read: if dentro(cid) && (escrevi() || request.time.toMillis() >= marca().abreMs);
+          allow create, update: if dentro(cid) && escrevi() && request.time.toMillis() < marcaDepois().abreMs;
+          allow delete: if dentro(cid) && escrevi() && request.time.toMillis() < marca().abreMs;
+        }
+        // A resposta do outro só abre depois que você responde, mesmo que a pergunta seja sua.
+        match /textos/{quem} {
+          allow read: if dentro(cid) && quem in ['a', 'b'] && (quem == lado(cid) || exists(/databases/$(database)/documents/cantinhos/$(cid)/respostas/$(id)/textos/$(lado(cid))));
+          allow write: if dentro(cid) && quem == lado(cid);
+        }
+      }
+      // Memórias: depois que alguém contou numa memória "às cegas", ninguém desliga o segredo nem mexe na marcação do outro.
+      match /memorias/{id} {
+        allow create: if dentro(cid)
+          && (!('contou' in novo()) || novo().contou.keys().size() == 0 || novo().contou.keys().hasOnly([lado(cid)]));
+        allow update: if dentro(cid)
+          && (!('cego' in antes() && antes().cego == true && 'contou' in antes() && antes().contou.keys().size() > 0) || ('cego' in novo() && novo().cego == true))
+          && ('contou' in antes()
+            ? ('contou' in novo() && novo().contou.diff(antes().contou).affectedKeys().hasOnly([lado(cid)]))
+            : (!('contou' in novo()) || novo().contou.keys().size() == 0 || novo().contou.keys().hasOnly([lado(cid)])));
+        allow delete: if dentro(cid);
+      }
+      // Memória "às cegas": mesma regra da pergunta.
+      match /memorias/{id}/textos/{quem} {
+        allow read: if dentro(cid) && (quem == lado(cid)
+          || get(/databases/$(database)/documents/cantinhos/$(cid)/memorias/$(id)).data.cego != true
+          || exists(/databases/$(database)/documents/cantinhos/$(cid)/memorias/$(id)/textos/$(lado(cid))));
+        allow create, update: if dentro(cid) && quem == lado(cid);
+        allow delete: if dentro(cid) && (quem == lado(cid) || !exists(/databases/$(database)/documents/cantinhos/$(cid)/memorias/$(id)));
+      }
+      // Carta: quem escreveu edita até ser aberta; quem recebe só abre quando chega a hora.
+      match /cartas/{id} {
+        allow create: if dentro(cid) && novo().de == lado(cid) && novo().abertaEm == null;
+        allow update: if dentro(cid) && antes().abertaEm == null && (
+          (antes().de == lado(cid) && novo().de == antes().de && novo().abertaEm == null)
+          || (antes().de != lado(cid) && soMuda(['abertaEm']) && novo().abertaEm is number && request.time.toMillis() >= antes().abreMs));
+        allow delete: if dentro(cid) && antes().de == lado(cid);
+        match /textos/{t} {
+          function carta() { return get(/databases/$(database)/documents/cantinhos/$(cid)/cartas/$(id)).data; }
+          function cartaDepois() { return getAfter(/databases/$(database)/documents/cantinhos/$(cid)/cartas/$(id)).data; }
+          allow read: if dentro(cid) && (carta().de == lado(cid) || carta().abertaEm != null);
+          allow create, update: if dentro(cid) && cartaDepois().de == lado(cid) && cartaDepois().abertaEm == null;
+          allow delete: if dentro(cid) && carta().de == lado(cid);
+        }
+      }
+    }
+  }
+}

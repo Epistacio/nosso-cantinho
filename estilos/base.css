@@ -1,0 +1,39 @@
+/* Cores, letras e peças básicas. A hora do dia troca as cores do céu e da água. */
+@font-face { font-family: 'Gabarito'; src: url('../fontes/gabarito.woff2') format('woff2'); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: 'Bagel Fat One'; src: url('../fontes/bagel.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Caveat'; src: url('../fontes/caveat.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: 'Patrick Hand'; src: url('../fontes/patrick.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Gochi Hand'; src: url('../fontes/gochi.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Shadows Into Light'; src: url('../fontes/shadows.woff2') format('woff2'); font-display: swap; }
+
+:root {
+  /* Largura máxima do barco. No tablet ele cresce, para o céu não ficar vazio entre o sol e a água. */
+  --barco-max: 430px;
+  --papel: #fffaf5; --papel-2: #f6e9e1; --tinta: #3b1628; --tinta-2: #7a5566; --linha: #ead7ce;
+  --coral: #ff7a66; --coral-2: #e2543f; --sobre-coral: #3a0a1a;
+  --titulo: 'Bagel Fat One', 'Gabarito', sans-serif; --corpo: 'Gabarito', system-ui, sans-serif;
+  --sa: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
+  --alt: 100dvh; --barra: 68px; --mola: cubic-bezier(.3, 1.5, .5, 1); --suave: cubic-bezier(.25, .8, .3, 1);
+}
+@media (min-width: 720px) { :root { --barco-max: min(520px, 64vw); } }
+:root, [data-hora='dia'] { --c1: #35a3dc; --c2: #8fd6ee; --c3: #d9f3f0; --astro: #ffd84d; --astro-2: #ffb931; --halo: #fff3b0; --sobre-ceu: #062c44; --serra: #5aa6ad; --serra-2: #3b8a92; --palma: #1e6a5c; --a1: #43b3c6; --a2: #2a9db5; --a3: #148099; --a4: #0c667f; --fundo: #0c667f; --fundo-2: #0a5468; --espuma: #d8f5f5; --estrela: 0; --constelacao: .6; }
+[data-hora='manha'] { --c1: #6cc9cf; --c2: #bfe9d6; --c3: #ffe3bd; --astro: #ffab5e; --astro-2: #ff8b4a; --halo: #fff0c9; --sobre-ceu: #0b3a40; --serra: #7cb5a7; --serra-2: #4f9689; --palma: #23665a; --a1: #5fbcb4; --a2: #3ca39f; --a3: #1e797c; --a4: #17676d; --fundo: #17676d; --fundo-2: #125359; --espuma: #e0f7ee; --estrela: 0; --constelacao: .7; }
+[data-hora='tarde'] { --c1: #e8587c; --c2: #ff9270; --c3: #ffd69b; --astro: #fff0b3; --astro-2: #ffd46e; --halo: #ffe7a6; --sobre-ceu: #4d0d2b; --serra: #a8456f; --serra-2: #7d2d5b; --palma: #4d1742; --a1: #dd6f80; --a2: #c34f77; --a3: #a2376a; --a4: #7f2456; --fundo: #7f2456; --fundo-2: #691a47; --espuma: #ffdcc4; --estrela: 0; --constelacao: .85; }
+[data-hora='noite'] { --c1: #1f1440; --c2: #4b1f5c; --c3: #8d3265; --astro: #ffeacb; --astro-2: #f3cfae; --halo: #ffcf9e; --sobre-ceu: #ffeadd; --serra: #4a1d55; --serra-2: #351445; --palma: #1c0b2c; --a1: #5c2a6a; --a2: #472059; --a3: #341648; --a4: #260f38; --fundo: #260f38; --fundo-2: #1d0a2c; --espuma: #e9b9cf; --estrela: 1; --constelacao: 1; }
+
+*, ::before, ::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--fundo); height: 100%; overscroll-behavior: none; }
+body { margin: 0; min-height: 100%; font: 500 17px/1.35 var(--corpo); color: var(--tinta); background: var(--fundo); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
+h1, h2, h3, p, ul, ol, figure, blockquote { margin: 0; padding: 0; } ul, ol { list-style: none; }
+svg { display: block; overflow: visible; } img { display: block; max-width: 100%; }
+[hidden] { display: none !important; }
+/* O contorno de foco é para quem usa teclado, também num iPad com teclado. Num aparelho de toque ele some
+   depois de um toque (senão sobraria no botão ao fechar uma folha) e volta quando alguém aperta Tab. */
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px var(--tinta); }
+@media (hover: none) and (pointer: coarse) { html:not(.teclado) :focus-visible { outline: none; box-shadow: none; } }
+.so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+h1, h2, .titulo { font-family: var(--titulo); font-weight: 400; line-height: 1.02; letter-spacing: -.005em; text-wrap: balance; }
+.mao { font-family: var(--letra, 'Caveat'), 'Caveat', cursive; font-size: calc(1.42em * var(--letra-k, 1)); line-height: 1.16; font-weight: 600; overflow-wrap: anywhere; white-space: pre-wrap; }
+.fraca { color: var(--tinta-2); } .peq { font-size: 14.500px; }
